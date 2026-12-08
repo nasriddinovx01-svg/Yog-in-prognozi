@@ -8,7 +8,8 @@ PTS = [(round(LAT0+i*(LAT1-LAT0)/(R-1), 3), round(LON0+j*(LON1-LON0)/(C-1), 3)) 
 CHUNK = 100
 
 def get(url):
-    with urllib.request.urlopen(url, timeout=120) as r:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; MeteoMap/1.0)"})
+    with urllib.request.urlopen(req, timeout=120) as r:
         return json.load(r)
 
 def dump(name, obj):
