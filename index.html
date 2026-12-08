@@ -373,7 +373,7 @@ const ci=new Int16Array(WC*4),cw=new Float32Array(WC*4),ri=new Int16Array(HC*4),
   for(let a=0;a<4;a++){ri[py*4+a]=Math.max(0,Math.min(R-1,i-1+a));rw[py*4+a]=w[a]}}
 })();
 // ---- silliq (bikubik, haddan oshmaydigan) interpolyatsiya: to‘r tugunlaridagi qiymatlar o‘zgarmaydi ----
-const LVL=[0.5,1,2,4,7,10,15,20];
+const LVL=[1,3,5,10,15,20,30,40];
 const cls=v=>{let i=0;while(i<8&&v>=LVL[i])i++;return i};
 const fpR=new Float32Array(WC*HC),fpS=new Float32Array(WC*HC),fpN=new Float32Array(WC*HC),HB=new Float32Array(R*WC);
 function smooth(f,out){
@@ -446,7 +446,7 @@ function prerender(){const tok=++preTok;let n=0;(function step(){if(tok!==preTok
 
 // ================= XARITA =================
 const map=L.map('map',{zoomControl:false,attributionControl:true,dragging:!L.Browser.mobile,zoomSnap:.25}).setView([41.0,64.5],6);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Data © Open-Meteo · © @kuzatuv_meteo'}).addTo(map);
+L.tileLayer('https://a.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © CARTO · Data © Open-Meteo · © @kuzatuv_meteo'}).addTo(map);
 map.createPane('lbl').classList.add('lbl');
 const BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const ovs=[L.imageOverlay(BLANK,BOUNDS,{opacity:0,interactive:false}).addTo(map),L.imageOverlay(BLANK,BOUNDS,{opacity:0,interactive:false}).addTo(map)];
@@ -750,13 +750,13 @@ async function buildBase(){
  const x0=wx(LON0),x1=wx(LON1),y0=wy(LAT1),y1=wy(LAT0),tmp=document.createElement('canvas');tmp.width=Math.ceil(x1-x0);tmp.height=Math.ceil(y1-y0);
  const t=tmp.getContext('2d'),jobs=[];let ok=0;
  for(let ty=Math.floor(y0/T);ty<=Math.floor(y1/T);ty++)for(let tx=Math.floor(x0/T);tx<=Math.floor(x1/T);tx++)
-  jobs.push(loadImg('https://tile.openstreetmap.org/'+Z+'/'+tx+'/'+ty+'.png',true).then(im=>{if(im){t.drawImage(im,tx*T-x0,ty*T-y0);ok++}}));
+  jobs.push(loadImg('https://a.basemaps.cartocdn.com/light_nolabels/'+Z+'/'+tx+'/'+ty+'.png',true).then(im=>{if(im){t.drawImage(im,tx*T-x0,ty*T-y0);ok++}}));
  await Promise.race([Promise.all(jobs),sleep(10000)]);
  if(ok>0){c.filter='saturate(.6) brightness(1.04)';c.drawImage(tmp,0,0,tmp.width,tmp.height,0,0,VW,HC);c.filter='none'}
  return cvb}
 async function buildOverlay(logo){
  const cvo=document.createElement('canvas');cvo.width=VW;cvo.height=HC;const c=cvo.getContext('2d');
- const g=await GEOB;if(g){c.strokeStyle='#24364d';c.lineWidth=2;for(const f of g.features)for(const r of rings(f.geometry)){c.beginPath();r.forEach((p,i)=>c[i?'lineTo':'moveTo']((p[0]-LON0)/(LON1-LON0)*VW,(YMAX-merc(p[1]))/(YMAX-YMIN)*HC));c.closePath();c.stroke()}}
+ const g=await GEOB;if(g){c.strokeStyle='#24364d';c.lineWidth=2;for(const f of g.features){const geom=f.geometry,rs=geom.type==='Polygon'?geom.coordinates:geom.coordinates.flat();for(const r of rs){c.beginPath();r.forEach((p,i)=>c[i?'lineTo':'moveTo']((p[0]-LON0)/(LON1-LON0)*VW,(YMAX-merc(p[1]))/(YMAX-YMIN)*HC));c.closePath();c.stroke()}}}
  c.textAlign='center';c.textBaseline='middle';c.font='700 17px '+FONT;c.lineJoin='round';
  for(const p of PROV){const x=(p[2]-LON0)/(LON1-LON0)*VW,y=(YMAX-merc(p[1]))/(YMAX-YMIN)*HC;c.lineWidth=4;c.strokeStyle='rgba(255,255,255,.95)';c.strokeText(p[0],x,y);c.fillStyle='#1b2a3a';c.fillText(p[0],x,y)}
  c.textAlign='left';c.textBaseline='alphabetic';c.font='500 15px '+FONT;c.lineWidth=3;c.strokeStyle='rgba(255,255,255,.9)';c.strokeText('© OpenStreetMap contributors',12,HC-12);c.fillStyle='#333';c.fillText('© OpenStreetMap contributors',12,HC-12);
@@ -1045,7 +1045,7 @@ function prerenderT(){const tok=++preTokT;let n=0;(function step(){if(tok!==preT
 
 // ---- xarita ----
 const m2=L.map('map2',{zoomControl:false,attributionControl:true,dragging:!L.Browser.mobile,zoomSnap:.25}).setView([41.0,64.5],6);window.m2=m2;m2.attributionControl.setPrefix(false);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Data © Open-Meteo · © @kuzatuv_meteo'}).addTo(m2);
+L.tileLayer('https://a.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © CARTO · Data © Open-Meteo · © @kuzatuv_meteo'}).addTo(m2);
 m2.createPane('lbl').classList.add('lbl');
 const BL='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const ovs2=[L.imageOverlay(BL,BOUNDS,{opacity:0,interactive:false}).addTo(m2),L.imageOverlay(BL,BOUNDS,{opacity:0,interactive:false}).addTo(m2)];
@@ -1317,7 +1317,7 @@ function legendInMap(m,ids){const C=L.control({position:'bottomleft'});
 
 
 // ===== Robot: hududlar tahlili =====
-const rings=g=>g.type==='Polygon'?g.coordinates:g.coordinates.flat();
+function rings(g){return g.type==='Polygon'?g.coordinates:g.coordinates.flat()}
 const inside=(x,y,rs)=>{let c=false;for(const r of rs)for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
 const mid=rs=>{const r=rs.reduce((a,b)=>b.length>a.length?b:a);return[r.reduce((s,p)=>s+p[0],0)/r.length,r.reduce((s,p)=>s+p[1],0)/r.length]};
 async function loadRegions(){
