@@ -1,0 +1,110 @@
+"""data.json, temp.json, regions.json, districts.json. Limit tugasa cache.json dan davom etadi."""
+import json, os, time, base64, array, urllib.request, urllib.error
+from datetime import datetime, timezone, timedelta
+R, C, NF, MISS = 35, 69, 24, 65535
+LAT0, LON0, LAT1, LON1 = 36.99679506289477, 55.998613833203024, 45.596891962756125, 73.00102100883107
+IDS = ["ecmwf_ifs025", "ecmwf_aifs025_single", "icon_global", "gfs_global"]
+PTS = [(round(LAT0+i*(LAT1-LAT0)/(R-1), 3), round(LON0+j*(LON1-LON0)/(C-1), 3)) for i in range(R) for j in range(C)]
+CHUNK = 100
+
+def get(url):
+    with urllib.request.urlopen(url, timeout=120) as r:
+        return json.load(r)
+
+def dump(name, obj):
+    with open(name, "w", encoding="utf-8") as f:
+        json.dump(obj, f, separators=(",", ":"))
+
+for name, lvl in (("regions.json", "ADM1"), ("districts.json", "ADM2")):
+    if not os.path.exists(name):
+        meta = get(f"https://www.geoboundaries.org/api/current/gbOpen/UZB/{lvl}/")
+        dump(name, get(meta["simplifiedGeometryGeoJSON"]))
+
+def rings(g):
+    return g["coordinates"] if g["type"] == "Polygon" else [r for p in g["coordinates"] for r in p]
+
+def inside(x, y, rs):
+    c = False
+    for r in rs:
+        for a, b in zip(r, r[1:]):
+            if (a[1] > y) != (b[1] > y) and x < (b[0]-a[0])*(y-a[1])/(b[1]-a[1]) + a[0]:
+                c = not c
+    return c
+
+# tumanlar ro'yxati: bir marta yaratiladi, nomlarni qo'lda tuzatish mumkin
+if not os.path.exists("tumanlar.json"):
+    regions = json.load(open("regions.json", encoding="utf-8"))["features"]
+    out = {}
+    for f in json.load(open("districts.json", encoding="utf-8"))["features"]:
+        r = max(rings(f["geometry"]), key=len)
+        x, y = sum(p[0] for p in r)/len(r), sum(p[1] for p in r)/len(r)
+        reg = next((g["properties"]["shapeName"] for g in regions if inside(x, y, rings(g["geometry"]))), "Boshqa")
+        out.setdefault(reg, {})[f["properties"]["shapeID"]] = f["properties"]["shapeName"]
+    with open("tumanlar.json", "w", encoding="utf-8") as fh:
+        json.dump(out, fh, ensure_ascii=False, indent=1)
+
+now = datetime.now(timezone.utc)
+run = f"{now:%Y-%m-%d}-{now.hour // 12}"
+try:
+    cache = json.load(open("cache.json"))
+except Exception:
+    cache = {}
+if cache.get("run") != run:
+    cache = {"run": run, "day": f"{now + timedelta(hours=5):%Y-%m-%d}", "parts": {}, "done": False}
+if cache["done"]:
+    raise SystemExit("Bu davr tayyor")
+day = datetime.strptime(cache["day"], "%Y-%m-%d")
+
+def val(h, name, i):
+    a = h.get(name) or []
+    return a[i] if i < len(a) else None
+
+def enc(v, off=0):
+    return MISS if v is None else max(0, min(65534, round((v + off) * 100)))
+
+def point(h):
+    out = {"p": [], "r": [], "s": [], "t": []}
+    for m in IDS:
+        row = {k: [] for k in out}
+        for k in range(NF):
+            def total(var):
+                x = [val(h, f"{var}_{m}", i) for i in range(k*3+1, k*3+4)]
+                return None if None in x else sum(x)
+            p, s = total("precipitation"), total("snowfall")
+            sw = None if s is None else s / 0.7
+            t = [val(h, f"temperature_2m_{m}", i) for i in range(k*3, k*3+3)]
+            row["p"].append(enc(p))
+            row["s"].append(enc(sw))
+            row["r"].append(enc(None if p is None or sw is None else max(0, p - sw)))
+            row["t"].append(enc(None if None in t else sum(t) / 3, 80))
+        for k in out:
+            out[k].append(row[k])
+    return out
+
+for a in range(0, len(PTS), CHUNK):
+    if str(a) in cache["parts"]:
+        continue
+    part = PTS[a:a+CHUNK]
+    url = ("https://api.open-meteo.com/v1/forecast?latitude=" + ",".join(str(p[0]) for p in part)
+           + "&longitude=" + ",".join(str(p[1]) for p in part)
+           + "&hourly=precipitation,snowfall,temperature_2m&models=" + ",".join(IDS)
+           + f"&timezone=Asia%2FTashkent&start_date={day:%Y-%m-%d}&end_date={day + timedelta(days=3):%Y-%m-%d}")
+    try:
+        res = get(url)
+    except urllib.error.URLError as e:
+        dump("cache.json", cache)
+        print("To'xtadi:", e, "- keyingi ishga tushishda davom etadi")
+        raise SystemExit(0)
+    cache["parts"][str(a)] = [point(x["hourly"]) for x in res]
+    dump("cache.json", cache)
+    print(a + len(part), "/", len(PTS), flush=True)
+    time.sleep(20)
+
+pts = [p for a in range(0, len(PTS), CHUNK) for p in cache["parts"][str(a)]]
+def pack(key):
+    return [base64.b64encode(array.array("H", [v for p in pts for v in p[key][m]]).tobytes()).decode() for m in range(len(IDS))]
+base = {"R": R, "C": C, "NF": NF, "ids": IDS, "t0": cache["day"], "saved": int(time.time()*1000), "slot": 0}
+dump("data.json", {**base, "d": pack("p"), "r": pack("r"), "s": pack("s")})
+dump("temp.json", {**base, "d": pack("t")})
+cache.update(done=True, parts={})
+dump("cache.json", cache)
