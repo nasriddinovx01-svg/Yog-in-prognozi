@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Momaqaldiroq ma'lumoti
-        run: python update_thunder.py
+        run: python scripts/update_thunder.py
       - name: Saqlash
         run: |
           git config user.name "bot"
