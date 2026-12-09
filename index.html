@@ -205,6 +205,11 @@ body{padding-bottom:84px}
 #mlg{width:min(200px,calc(100% - 70px));gap:5px}#mlg2{width:140px}
 #mlg .s,#mlg2 .s{height:6px}
 #mlg .t,#mlg2 .t{height:10px;margin-top:1px}
+.anv{position:fixed;inset:0;z-index:6000;background:#0f2036;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.anb{display:flex;gap:6px;padding:8px;flex:none}
+.anb select{flex:1;min-width:0;padding:8px;font-size:.9rem}
+.anb button{width:42px;flex:none;padding:8px 0;background:#2b5f9e}
+.anv canvas{flex:1;min-height:0;width:100%;object-fit:contain}
 </style></head><body>
 <header><img src="logo.png" alt="Logo" title="logo.png" onerror="this.onerror=null;this.src=LOGO64"><h1>3 kunlik yog‘ingarchilik kutilmasi</h1></header>
 <div class="btns">
@@ -1323,13 +1328,10 @@ function addSearch(m,setFn,hostId){
   inp.addEventListener('focus',()=>{if(cur.length)box.hidden=false});
  }}
 // ---- xarita o‘ng tomonidagi robot tugmasi (bot.png): viloyatlar birma-bir tahlil qilinadi, tayyor bo‘lgach avtomatik saqlanadi ----
-function botCtl(m,kind){const K=L.Control.extend({options:{position:'bottomright'},onAdd(){const b=L.DomUtil.create('button','botbtn'),sp=L.DomUtil.create('span','rbs',b),sm=L.DomUtil.create('small','',b);b.type='button';b.title='Robot tahlili: viloyatlar birma-bir';sm.textContent='Tahlil';
+function botCtl(m,kind){const K=L.Control.extend({options:{position:'bottomright'},onAdd(){const b=L.DomUtil.create('button','botbtn'),sp=L.DomUtil.create('span','rbs',b),sm=L.DomUtil.create('small','',b);b.type='button';b.title='Hududlar tahlilini saytda ko‘rish';sm.textContent='Tahlil';
  
  L.DomEvent.disableClickPropagation(b);
- b.onclick=async()=>{if(vBusy||b.disabled)return;b.disabled=true;sm.textContent='⏳';const d=$(kind==='temp'?'tdl':'dl'),vb=$(kind==='temp'?'tvid':'vid');d.hidden=true;
-  const iv=setInterval(()=>{const x=(vb.textContent.match(/\d+%/)||[])[0];if(x)sm.textContent=x},400);
-  try{await regionVideo(kind)}catch(e){console.error(e)}
-  clearInterval(iv);sm.textContent='Tahlil';b.disabled=false;if(!d.hidden)d.click()};return b}});m.addControl(new K())}
+ b.onclick=()=>showAnalysis(kind);return b}});m.addControl(new K())}
 botCtl(map,'precip');botCtl(m2,'temp');
 addSearch(map,setPoint,'srch1');addSearch(m2,setPointT,'srch2');
 
@@ -1380,8 +1382,9 @@ function distVal(d,temp){const la=d.m[1],lo=d.m[0];
  const per=sample(la,lo);if(!per)return null;const k=Math.max(0,Math.min(NF-8,nowK())),s=[...stats(per).med].slice(k,k+8).map(v=>v>0?v:0);
  return{v:s.reduce((a,b)=>a+b,0),s,k,ms0:base0()}}
 // yog‘in uchun sokin shkala: sariq faqat 30 mm dan, to‘q sariq 50 mm dan
-const PCOL=['#a9d4ff','#6fb1f5','#3d86e0','#2459b8','#f2c230','#e8622c'],T24=[DRY,3,7,15,30,50],T3=[0.1,1,3,7,15,30];
-const rcol=(v,temp,day)=>{if(temp)return tcol(v);const th=day?T24:T3;let i=-1;while(i<5&&v>=th[i+1])i++;return i<0?'#dfe6ee':PCOL[i]};
+const PCOL=['#a9d4ff','#6fb1f5','#3d86e0','#2459b8','#f2c230','#e8622c'],T24=[DRY,3,7,15,20,25,30,40,50],
+ C24=['#a9d4ff','#5c9fec','#1f4fb0','#ffeb8a','#ffd23f','#f2ae00','#f47a20','#e4491f','#c11b1b'],T3=[0.1,1,3,7,15,30];
+const rcol=(v,temp,day)=>{if(temp)return tcol(v);const th=day?T24:T3;let i=-1;while(i<th.length-1&&v>=th[i+1])i++;return i<0?'#dfe6ee':(day?C24:PCOL)[i]};
 const note=(v,temp)=>temp?(v>=35?'Jazirama, quyoshdan saqlaning':v>=25?'Issiq havo':v>=12?'Iliq havo':v>=0?'Salqin, issiqroq kiyining':'Sovuq, yaxmalakdan ehtiyot bo‘ling'):(v>=50?'Juda kuchli yog‘in, ehtiyot bo‘ling':v>=15?'Kuchli yog‘in kutiladi':v>=3?'O‘rtacha yog‘in, soyabon oling':'Kuchsiz yog‘in kutiladi');
 const regTitle=n=>/viloyati|Respublikasi|shahri/.test(n)?n:n+' viloyati';
 // ---- animatsiyali robot (bot.png dizayni) ----
@@ -1470,16 +1473,46 @@ function drawScene(c,S,logo,temp,sec){
   sub=note(S.rows[0].val.v,false)+' (eng ko‘pi '+fmtMm(S.rows[0].val.v)+' mm)'}
  c.fillStyle='#fff';rrect(c,310,1590,740,260,26);c.fill();c.textAlign='left';
  c.fillStyle='#12263a';c.font='800 32px '+FONT;wrap(c,head,340,1642,680,42,4);c.fillStyle='#47607c';c.font='500 25px '+FONT;c.fillText(sub,340,1826,680)}
-async function regionVideo(kind){
- const temp=kind==='temp',btn=$(temp?'tvid':'vid'),msg=$(temp?'tvmsg':'vmsg');
- if(vBusy)return;if(temp?!window.mgTempAt(41.3,69.24):!D){msg.textContent=temp?'Harorat ma’lumoti hali yuklanmagan. Harorat xaritasini qayta yuklang.':'Yog‘in ma’lumoti hali yuklanmagan.';return}
- vBusy=true;const old=btn.innerHTML;
- try{
+async function prepScenes(temp){
   const G=await loadRegions(),S=[];
   for(const g of G){g.d.forEach(d=>{d.val=distVal(d,temp);d.n=uzName(d.n)});const have=g.d.filter(d=>d.val);if(!have.length)continue;
    const rows=have.filter(d=>temp||d.val.v>=DRY).sort((a,b)=>b.val.v-a.val.v),m=mid(g.rs),t=window.mgTempAt&&window.mgTempAt(m[1],m[0]);
    let tc=15;if(t){const j=Math.max(0,Math.min(t.v.length-1,Math.floor((Date.now()+5*36e5-t.ms0)/(3*36e5))));if(!isNaN(t.v[j]))tc=t.v[j]}
    S.push({g,rows,tc})}
+ return S}
+// ---- saytning o‘zida tahlil (video yuklanmaydi) ----
+let anOpen=false;
+async function showAnalysis(kind){
+ const temp=kind==='temp',msg=$(temp?'tvmsg':'vmsg');
+ if(anOpen)return;
+ if(temp?!window.mgTempAt(41.3,69.24):!D){alert('Ma’lumot hali yuklanmagan. Birozdan so‘ng qayta bosing.');return}
+ anOpen=true;
+ const o=document.createElement('div');o.className='anv';o.setAttribute('role','dialog');o.setAttribute('aria-label','Hududlar tahlili');
+ o.innerHTML='<div class="anb"><select aria-label="Hudud" disabled><option>Tayyorlanmoqda…</option></select><button type="button" aria-label="Oldingi hudud">‹</button><button type="button" aria-label="To‘xtatish yoki davom ettirish">⏸</button><button type="button" aria-label="Keyingi hudud">›</button><button type="button" aria-label="Yopish">✕</button></div><canvas width="1080" height="1920"></canvas>';
+ document.body.appendChild(o);document.body.style.overflow='hidden';
+ const sel=o.querySelector('select'),[prev,pp,next,x]=o.querySelectorAll('button'),c=o.querySelector('canvas').getContext('2d');
+ let raf=0,closed=false;
+ const close=()=>{closed=true;anOpen=false;cancelAnimationFrame(raf);o.remove();document.body.style.overflow=''};
+ x.onclick=close;
+ try{
+  const S=await prepScenes(temp),logo=await loadImg('logo.png');if(closed)return;
+  if(!S.length)throw new Error('hududiy ma’lumot topilmadi');
+  sel.innerHTML='';S.forEach((q,i)=>sel.add(new Option(regTitle(q.g.n),i)));sel.disabled=false;
+  let j=0,sec=0,last=null,run=true;
+  const go=n=>{j=(n+S.length)%S.length;sec=0;sel.value=j};
+  sel.onchange=()=>go(+sel.value);prev.onclick=()=>go(j-1);next.onclick=()=>go(j+1);
+  pp.onclick=()=>{run=!run;pp.textContent=run?'⏸':'▶'};
+  const tick=t=>{if(closed)return;if(run&&last!==null)sec+=Math.min(.1,(t-last)/1000);last=t;
+   if(sec>=sceneLen(S[j],temp))go(j+1);
+   drawScene(c,S[j],logo,temp,sec);raf=requestAnimationFrame(tick)};
+  go(0);raf=requestAnimationFrame(tick);
+ }catch(e){console.error(e);close();msg.textContent='Tahlil bajarilmadi: '+(e&&e.message||e)}}
+async function regionVideo(kind){
+ const temp=kind==='temp',btn=$(temp?'tvid':'vid'),msg=$(temp?'tvmsg':'vmsg');
+ if(vBusy)return;if(temp?!window.mgTempAt(41.3,69.24):!D){msg.textContent=temp?'Harorat ma’lumoti hali yuklanmagan. Harorat xaritasini qayta yuklang.':'Yog‘in ma’lumoti hali yuklanmagan.';return}
+ vBusy=true;const old=btn.innerHTML;
+ try{
+  const S=await prepScenes(temp);
   if(!S.length){msg.textContent='Tahlil uchun hududiy ma’lumot topilmadi.';return}
   const logo=await loadImg('logo.png'),cv=document.createElement('canvas');cv.width=VW;cv.height=1920;const c=cv.getContext('2d');
   const len=S.map(s=>Math.round(sceneLen(s,temp)*VFPS)),total=len.reduce((a,b)=>a+b,0);
