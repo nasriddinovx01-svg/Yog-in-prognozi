@@ -787,22 +787,22 @@ async function buildOverlay(logo){
  N.forEach((n,i)=>{const d=Q[i]||[0,0],x=n.x+d[0],y=n.y+d[1];c.lineWidth=4;c.strokeStyle='rgba(255,255,255,.95)';c.strokeText(n.t,x,y);c.fillStyle='#1b2a3a';c.fillText(n.t,x,y)});
  return cvo}
 function drawLeg(c,s,x,y,w){
- c.textAlign='left';c.textBaseline='alphabetic';c.font='600 24px '+FONT;c.fillStyle='#d6e6f7';c.fillText(s.t,x,y);
- const by=y+14,bh=32;c.fillStyle='#e8edf1';rrect(c,x,by,w,bh,6);c.fill();
+ c.textAlign='left';c.textBaseline='alphabetic';c.font='600 21px '+FONT;c.fillStyle='#d6e6f7';c.fillText(s.t,x,y);
+ const by=y+12,bh=26;c.fillStyle='#e8edf1';rrect(c,x,by,w,bh,6);c.fill();
  c.save();rrect(c,x,by,w,bh,6);c.clip();
  if(s.cls){const n=s.cls.length;s.cls.forEach((r,i)=>{c.fillStyle='rgba('+r[1]+','+r[2]+','+r[3]+','+(Math.max(r[4],175)/255)+')';c.fillRect(x+w*i/n,by,Math.ceil(w/n)+1,bh)})}
  else{const g=c.createLinearGradient(x,0,x+w,0);s.st.forEach((r,i)=>g.addColorStop(i/(s.st.length-1),'rgba('+r[1]+','+r[2]+','+r[3]+','+(Math.max(r[4],175)/255)+')'));c.fillStyle=g;c.fillRect(x,by,w,bh)}
  c.restore();
- c.font='500 22px '+FONT;c.fillStyle='#9db3ca';
- for(const [p,t] of s.tk){c.textAlign=p<=0?'left':p>=100?'right':'center';c.fillText(t,x+w*p/100,by+bh+26)}}
+ c.font='500 19px '+FONT;c.fillStyle='#9db3ca';
+ for(const [p,t] of s.tk){c.textAlign=p<=0?'left':p>=100?'right':'center';c.fillText(t,x+w*p/100,by+bh+22)}}
 function buildBG(logo,specs){
  const b=document.createElement('canvas');b.width=VW;b.height=VH;const c=b.getContext('2d');
  const g=c.createLinearGradient(0,0,0,VH);g.addColorStop(0,'#17335a');g.addColorStop(1,'#0b1829');c.fillStyle=g;c.fillRect(0,0,VW,VH);
  drawLogo(c,logo,36,30,108);
- c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle='#eaf2fb';c.font='800 54px '+FONT;c.fillText('METEO MAP UZBEKISTAN',168,84);
+ c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle='#eaf2fb';c.font='800 54px '+FONT;c.fillText('3 kunlik yog‘ingarchilik kutilmasi',168,84,880);
  c.fillStyle='#9ed0ff';c.font='700 30px '+FONT;c.fillText(CH_NAME+'  ·  '+CH_TAG,168,124);
  c.fillStyle='#9db3ca';c.font='500 24px '+FONT;c.fillText('3 kunlik yog‘in prognozi · 3 soatlik qadam',168,156);
- let y=1010;for(const s of specs){drawLeg(c,s,40,y,1000);y+=112}
+ let y=1040;for(const s of specs){drawLeg(c,s,40,y,880);y+=100}
  c.fillStyle='rgba(255,255,255,.18)';c.fillRect(40,1262,1000,2);
  c.fillStyle='#9db3ca';c.font='500 20px '+FONT;c.fillText('Meteo Kuzatuv · ECMWF IFS/AIFS · ICON · GFS',40,1300);
  return b}
@@ -826,7 +826,8 @@ function drawBadges(c,a){
  const hr=p2(a.getUTCHours())+':00';c.font='800 60px '+FONT;const tw=c.measureText(hr).width+44;
  rrect(c,VW-tw-16,MY+16,tw,86,16);c.fillStyle='rgba(255,255,255,.95)';c.fill();c.fillStyle='#12263a';c.textAlign='center';c.fillText(hr,VW-tw/2-16,MY+80);
  const dt=a.getUTCDate()+' '+MSH[a.getUTCMonth()]+', '+DS[a.getUTCDay()];c.font='800 34px '+FONT;const dw=c.measureText(dt).width+40;
- rrect(c,16,MY+16,dw,86,16);c.fillStyle='rgba(255,255,255,.95)';c.fill();c.fillStyle='#12263a';c.fillText(dt,16+dw/2,MY+70);
+ const dx=VW-tw-16-dw-10;
+ rrect(c,dx,MY+16,dw,86,16);c.fillStyle='rgba(255,255,255,.95)';c.fill();c.fillStyle='#12263a';c.fillText(dt,dx+dw/2,MY+70);
  c.restore()}
 function drawFrameAt(c,P,kA,kB,t){
  c.drawImage(P.bg,0,0);
@@ -1206,10 +1207,10 @@ function buildBGT(logo,spec,sub){
  const b=document.createElement('canvas');b.width=VW;b.height=VH;const c=b.getContext('2d');
  const g=c.createLinearGradient(0,0,0,VH);g.addColorStop(0,'#17335a');g.addColorStop(1,'#0b1829');c.fillStyle=g;c.fillRect(0,0,VW,VH);
  drawLogo(c,logo,36,30,108);
- c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle='#eaf2fb';c.font='800 54px '+FONT;c.fillText('METEO MAP UZBEKISTAN',168,84);
+ c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle='#eaf2fb';c.font='800 54px '+FONT;c.fillText('3 kunlik harorat kutilmasi',168,84,880);
  c.fillStyle='#9ed0ff';c.font='700 30px '+FONT;c.fillText(CH_NAME+'  ·  '+CH_TAG,168,124);
  c.fillStyle='#9db3ca';c.font='500 24px '+FONT;c.fillText(sub,168,156,880);
- drawLeg(c,spec,40,1010,1000);
+ drawLeg(c,spec,40,1040,880);
  c.fillStyle='rgba(255,255,255,.18)';c.fillRect(40,1262,1000,2);
  c.fillStyle='#9db3ca';c.font='500 20px '+FONT;c.fillText('Meteo Kuzatuv · ECMWF IFS/AIFS · ICON · GFS',40,1300);
  return b}
