@@ -53,7 +53,10 @@ except Exception:
 if cache.get("run") != run:
     cache = {"run": run, "day": f"{now + timedelta(hours=5):%Y-%m-%d}", "parts": {}, "done": False}
 if cache["done"]:
-    raise SystemExit("Bu davr tayyor")
+    if os.environ.get("FORCE") != "1":
+        print("Bu davr tayyor")
+        raise SystemExit(0)
+    cache = {"run": run, "day": f"{now + timedelta(hours=5):%Y-%m-%d}", "parts": {}, "done": False}
 day = datetime.strptime(cache["day"], "%Y-%m-%d")
 
 def val(h, name, i):
