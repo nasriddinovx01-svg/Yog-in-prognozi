@@ -8,6 +8,8 @@ LAT0, LON0 = 36.99679506289477, 55.998613833203024
 LAT1, LON1 = 45.596891962756125, 73.00102100883107
 TR, TC = 10, 19                  # index.html dagi tarmoq bilan bir xil
 PAST, FUTURE = 1, 5              # kecha + bugun + 4 kun = 6 kun = 48 kadr
+MODELS = "best_match,icon_global,gfs_global,ecmwf_ifs025"
+PROB_MIN = 0.40                  # modellarning kamida 40% i momaqaldiroq desa, ⚡ qo'yiladi (4 modeldan 2 tasi)
 API = "https://api.open-meteo.com/v1/forecast"
 
 def get(url, tries=4):
@@ -33,9 +35,9 @@ def main():
         ch = pts[o:o + 95]
         url = (API + "?latitude=" + ",".join(str(p[0]) for p in ch)
                + "&longitude=" + ",".join(str(p[1]) for p in ch)
-               + "&hourly=weather_code,cape&timezone=Asia%2FTashkent"
+               + "&hourly=weather_code&timezone=Asia%2FTashkent"
                + f"&past_days={PAST}&forecast_days={FUTURE}")
-        j = get(url)
+        j = get(url + "&models=" + MODELS) or get(url)
         if j is None:
             sys.exit("ma'lumot olinmadi; eski thunder.json saqlanadi")
         if not isinstance(j, list):
@@ -44,15 +46,18 @@ def main():
             h = x.get("hourly")
             if not h:
                 continue
-            wc, cp = h.get("weather_code") or [], h.get("cape") or []
+            series = [v for k, v in h.items() if k.startswith("weather_code") and isinstance(v, list)]
+            if not series:
+                continue
             for k in range(NF):
-                for q in range(3):
-                    ix = k * 3 + q
-                    if ix >= len(wc):
-                        break
-                    w = wc[ix]; c = cp[ix] if ix < len(cp) else None
-                    if w is not None and (w >= 95 or (c is not None and c >= 1000 and w >= 51)):
-                        out[k].append(ch[i]); break
+                votes = 0
+                for wc in series:                      # har bir model: shu 3 soatda momaqaldiroq bormi
+                    for q in range(3):
+                        ix = k * 3 + q
+                        if ix < len(wc) and wc[ix] is not None and wc[ix] >= 95:
+                            votes += 1; break
+                if votes / len(series) >= PROB_MIN:
+                    out[k].append(ch[i])
         time.sleep(1)
     with open("thunder.json", "w", encoding="utf-8") as f:
         json.dump({"start": start.isoformat(), "step": 3, "f": out,
