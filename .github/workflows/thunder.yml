@@ -1,0 +1,42 @@
+name: thunder
+on:
+  schedule:
+    - cron: "20 0 * * *"    # 05:20 Toshkent
+    - cron: "40 9 * * *"    # 14:40 Toshkent
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: meteo-update
+  cancel-in-progress: false
+jobs:
+  thunder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Momaqaldiroq ma'lumoti
+        run: python update_thunder.py
+      - name: Saqlash
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add thunder.json
+          git diff --cached --quiet && echo "O'zgarish yo'q" && exit 0
+          git commit -m "thunder"
+          for i in 1 2 3 4 5; do
+            git fetch origin main
+            if git rebase -X theirs origin/main && git push origin HEAD:main; then
+              exit 0
+            fi
+            git rebase --abort || true
+            sleep $((i * 10))
+          done
+          echo "Push muvaffaqiyatsiz"
+          exit 1
