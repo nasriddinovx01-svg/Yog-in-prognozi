@@ -44,6 +44,29 @@ if not os.path.exists("tumanlar.json"):
     with open("tumanlar.json", "w", encoding="utf-8") as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
 
+# viloyat chegarasi tuzatishi: markaz nuqtasi noto'g'ri viloyatga tushgan tumanlar (har safar tekshiriladi)
+def _n(t):
+    return t.lower().replace("'", "").replace("\u2018", "").replace("\u2019", "").replace("`", "")
+FIX = {"bulung": "samar"}  # tuman nomi boshlanishi -> to'g'ri viloyat nomi boshlanishi
+_td = json.load(open("tumanlar.json", encoding="utf-8"))
+_changed = False
+for _frag, _reg in FIX.items():
+    _target = next((k for k in _td if _n(k).startswith(_reg)), None)
+    if not _target:
+        continue
+    for _k in list(_td):
+        if _k == _target:
+            continue
+        for _id, _name in list(_td[_k].items()):
+            if _n(_name).startswith(_frag):
+                _td[_target][_id] = _td[_k].pop(_id)
+                _changed = True
+        if not _td[_k]:
+            del _td[_k]
+if _changed:
+    with open("tumanlar.json", "w", encoding="utf-8") as fh:
+        json.dump(_td, fh, ensure_ascii=False, indent=1)
+
 now = datetime.now(timezone.utc)
 run = f"{now:%Y-%m-%d}-{now.hour // 12}"
 try:
@@ -53,9 +76,7 @@ except Exception:
 if cache.get("run") != run:
     cache = {"run": run, "day": f"{now + timedelta(hours=5):%Y-%m-%d}", "parts": {}, "done": False}
 if cache["done"]:
-    if os.environ.get("FORCE") != "1":
-        print("Bu davr tayyor")
-        raise SystemExit(0)
+    # har ishga tushganda (qo'lda ham, avtomatik ham) ma'lumot qaytadan yangilanadi
     cache = {"run": run, "day": f"{now + timedelta(hours=5):%Y-%m-%d}", "parts": {}, "done": False}
 day = datetime.strptime(cache["day"], "%Y-%m-%d")
 
