@@ -73,11 +73,17 @@ try:
     cache = json.load(open("cache.json"))
 except Exception:
     cache = {}
+def fresh():
+    t = now + timedelta(hours=5)  # Toshkent vaqti
+    # h0: prognoz yangilanish soatidan boshlanadi (00:00 dan emas)
+    return {"run": run, "day": f"{t:%Y-%m-%d}", "h0": t.hour, "parts": {}, "done": False}
 if cache.get("run") != run:
-    cache = {"run": run, "day": f"{now + timedelta(hours=5):%Y-%m-%d}", "parts": {}, "done": False}
+    cache = fresh()
 if cache["done"]:
     # har ishga tushganda (qo'lda ham, avtomatik ham) ma'lumot qaytadan yangilanadi
-    cache = {"run": run, "day": f"{now + timedelta(hours=5):%Y-%m-%d}", "parts": {}, "done": False}
+    cache = fresh()
+cache.setdefault("h0", 0)  # eski cache (h0 yo'q) 00:00 dan olingan edi
+h0 = cache["h0"]
 day = datetime.strptime(cache["day"], "%Y-%m-%d")
 
 def val(h, name, i):
@@ -87,17 +93,17 @@ def val(h, name, i):
 def enc(v, off=0):
     return MISS if v is None else max(0, min(65534, round((v + off) * 100)))
 
-def point(h):
+def point(h, h0=0):
     out = {"p": [], "r": [], "s": [], "t": []}
     for m in IDS:
         row = {k: [] for k in out}
         for k in range(NF):
             def total(var):
-                x = [val(h, f"{var}_{m}", i) for i in range(k*3+1, k*3+4)]
+                x = [val(h, f"{var}_{m}", i) for i in range(h0+k*3+1, h0+k*3+4)]
                 return None if None in x else sum(x)
             p, s = total("precipitation"), total("snowfall")
             sw = None if s is None else s / 0.7
-            t = [val(h, f"temperature_2m_{m}", i) for i in range(k*3, k*3+3)]
+            t = [val(h, f"temperature_2m_{m}", i) for i in range(h0+k*3, h0+k*3+3)]
             row["p"].append(enc(p))
             row["s"].append(enc(sw))
             row["r"].append(enc(None if p is None or sw is None else max(0, p - sw)))
@@ -120,7 +126,7 @@ for a in range(0, len(PTS), CHUNK):
         dump("cache.json", cache)
         print("To'xtadi:", e, "- keyingi ishga tushishda davom etadi")
         raise SystemExit(0)
-    cache["parts"][str(a)] = [point(x["hourly"]) for x in res]
+    cache["parts"][str(a)] = [point(x["hourly"], h0) for x in res]
     dump("cache.json", cache)
     print(a + len(part), "/", len(PTS), flush=True)
     time.sleep(20)
@@ -128,7 +134,7 @@ for a in range(0, len(PTS), CHUNK):
 pts = [p for a in range(0, len(PTS), CHUNK) for p in cache["parts"][str(a)]]
 def pack(key):
     return [base64.b64encode(array.array("H", [v for p in pts for v in p[key][m]]).tobytes()).decode() for m in range(len(IDS))]
-base = {"R": R, "C": C, "NF": NF, "ids": IDS, "t0": cache["day"], "saved": int(time.time()*1000), "slot": 0}
+base = {"R": R, "C": C, "NF": NF, "ids": IDS, "t0": cache["day"], "h0": h0, "saved": int(time.time()*1000), "slot": 0}
 dump("data.json", {**base, "d": pack("p"), "r": pack("r"), "s": pack("s")})
 dump("temp.json", {**base, "d": pack("t")})
 cache.update(done=True, parts={})
