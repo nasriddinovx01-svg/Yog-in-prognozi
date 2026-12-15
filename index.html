@@ -286,6 +286,9 @@ body{padding-bottom:84px}
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
 <script>
 // ================= SOZLAMALAR =================
+// Yuklab olinadigan videolar uchun musiqa fayllari (GitHub repo ildiziga joylang):
+// Yog‘in: yogin.mp3 | Harorat: harorat.mp3
+const VIDEO_MUSIC={rain:'yogin.mp3',temp:'harorat.mp3'};
 // Avval pullik (kalitli) manzil, ishlamasa bepul manzilga o‘tadi
 // [model kodi, nomi, chiziq rangi]. Ishlamaydigan model avtomatik tashlab ketiladi.
 const MODELS=[
@@ -880,15 +883,36 @@ async function encodeMP4(c,total,at,onP,rate=6e6){
   if(i%6===0){onP(i/total);await sleep(0)}}
  await enc.flush();if(err)throw err;mux.finalize();enc.close();
  return new Blob([target.buffer],{type:'video/mp4'})}
-async function recordVideo(c,total,at,onP,rate=6e6){
+async function recordVideo(c,total,at,onP,rate=6e6,musicFile){
  const types=['video/mp4;codecs=avc1.64002A','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
  const mt=window.MediaRecorder&&types.find(t=>MediaRecorder.isTypeSupported(t));if(!mt)throw new Error('Brauzer video yozishni qo‘llamaydi');
- const rec=new MediaRecorder(c.canvas.captureStream(VFPS),{mimeType:mt,videoBitsPerSecond:rate}),parts=[];
- rec.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
- const done=new Promise(r=>rec.onstop=r);rec.start(500);const t0=performance.now();
- await new Promise(res=>{let last=-1;(function tick(){const el=(performance.now()-t0)/1000*VFPS,i=Math.min(total-1,Math.floor(el));
-  if(i!==last){at(i);last=i;onP(i/total)}if(el>=total)res();else setTimeout(tick,20)})()});
- await sleep(250);rec.stop();await done;return new Blob(parts,{type:mt.split(';')[0]})}
+ const stream=c.canvas.captureStream(VFPS);let audioCtx=null,source=null;
+ try{
+  if(musicFile){
+   const response=await fetch(musicFile+'?v=1',{cache:'no-cache'});
+   if(!response.ok)throw new Error('Musiqa fayli topilmadi: '+musicFile+' (repo ildiziga yuklang)');
+   const bytes=await response.arrayBuffer();
+   audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+   const audioBuffer=await audioCtx.decodeAudioData(bytes);
+   source=audioCtx.createBufferSource();source.buffer=audioBuffer;source.loop=true;
+   const dest=audioCtx.createMediaStreamDestination();source.connect(dest);
+   dest.stream.getAudioTracks().forEach(track=>stream.addTrack(track));
+   if(audioCtx.state==='suspended')await audioCtx.resume();
+  }
+  const rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:rate}),parts=[];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)parts.push(e.data)};
+  const done=new Promise(r=>rec.onstop=r);
+  if(source)source.start();
+  rec.start(500);const t0=performance.now();
+  await new Promise(res=>{let last=-1;(function tick(){const el=(performance.now()-t0)/1000*VFPS,i=Math.min(total-1,Math.floor(el));
+   if(i!==last){at(i);last=i;onP(i/total)}if(el>=total)res();else setTimeout(tick,20)})()});
+  await sleep(250);rec.stop();await done;
+  return new Blob(parts,{type:mt.split(';')[0]});
+ }finally{
+  if(source){try{source.stop()}catch(e){}}
+  stream.getTracks().forEach(t=>t.stop());
+  if(audioCtx)await audioCtx.close().catch(()=>{});
+ }}
 async function exportVideo(){
  if(vBusy||!D)return;vBusy=true;const was=playing;stop();clearTimeout(resume);
  const btn=$('vid'),msg=$('vmsg'),set=t=>sq(btn,t);$('dl').hidden=true;$('dl').onclick=saveVideo;vBlob=null;
@@ -901,9 +925,8 @@ async function exportVideo(){
   const cv2=document.createElement('canvas');cv2.width=VW;cv2.height=VH;const c=cv2.getContext('2d');
   const at0=i=>{const sg=Math.floor(i/VPER),j=i%VPER,kB=Math.min(sg+1,NF-1),t=j<VPER-VFADE||sg===NF-1?0:(j-(VPER-VFADE)+1)/(VFADE+1);drawFrameAt(c,P,sg,kB,t)},WI=withIntro(c,logo,false,base0(),'O‘zbekiston bo‘yicha · yog‘ingarchilik',at0),total=NF*VPER+WI.IL,at=WI.at;
   const onP=p=>set('⏳ Video kodlanmoqda… '+Math.round(p*100)+'%');
-  let blob;
-  if(window.VideoEncoder&&window.VideoFrame&&typeof Mp4Muxer!=='undefined'){try{blob=await encodeMP4(c,total,at,onP)}catch(e){console.warn('WebCodecs ishlamadi, zaxira usul:',e);blob=null}}
-  if(!blob){msg.textContent='Zaxira usul: video real vaqtda yoziladi (~'+Math.round(total/VFPS)+' soniya). Sahifani yopmang.';blob=await recordVideo(c,total,at,onP)}
+  msg.textContent='Video musiqa bilan yozilmoqda… Sahifani yopmang.';
+  const blob=await recordVideo(c,total,at,onP,6e6,VIDEO_MUSIC.rain);
   const mp4=/mp4/.test(blob.type),d=new Date(),ymd=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate());
   vBlob=blob;vFile='meteo_map_uzbekistan_'+ymd+(mp4?'.mp4':'.webm');
   $('dl').textContent='⬇️ Saqlash ('+(blob.size/1048576).toFixed(1)+' MB, '+(mp4?'MP4':'WebM')+')';$('dl').hidden=false;
@@ -1270,9 +1293,8 @@ async function exportVideoT(){
   const cv2=document.createElement('canvas');cv2.width=VW;cv2.height=VH;const c=cv2.getContext('2d');
   const at0=i=>{const sg=Math.floor(i/VPER),j=i%VPER,kB=Math.min(sg+1,NF-1),t=j<VPER-VFADE||sg===NF-1?0:(j-(VPER-VFADE)+1)/(VFADE+1);drawFrameT(c,P,sg,kB,t)},WI=withIntro(c,logo,true,tb0(),'O‘zbekiston bo‘yicha · harorat',at0),total=NF*VPER+WI.IL,at=WI.at;
   const onP=p=>set('⏳ Video kodlanmoqda… '+Math.round(p*100)+'%');
-  let blob;
-  if(window.VideoEncoder&&window.VideoFrame&&typeof Mp4Muxer!=='undefined'){try{blob=await encodeMP4(c,total,at,onP)}catch(e){console.warn('WebCodecs ishlamadi, zaxira usul:',e);blob=null}}
-  if(!blob){msg.textContent='Zaxira usul: video real vaqtda yoziladi (~'+Math.round(total/VFPS)+' soniya). Sahifani yopmang.';blob=await recordVideo(c,total,at,onP)}
+  msg.textContent='Harorat videosi musiqa bilan yozilmoqda… Sahifani yopmang.';
+  const blob=await recordVideo(c,total,at,onP,6e6,VIDEO_MUSIC.temp);
   const mp4=/mp4/.test(blob.type),d=new Date(),ymd=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate());
   tvBlob=blob;tvFile='meteo_harorat_uzbekistan_'+ymd+(mp4?'.mp4':'.webm');
   $('tdl').textContent='⬇️ Saqlash ('+(blob.size/1048576).toFixed(1)+' MB, '+(mp4?'MP4':'WebM')+')';$('tdl').hidden=false;
@@ -1694,9 +1716,7 @@ async function regionVideo(kind){
   const len=S.map(s=>Math.round(sceneLen(s,temp)*VFPS)),total=len.reduce((a,b)=>a+b,0);
   const at=i=>{let j=0;while(i>=len[j])i-=len[j++];drawScene(c,S[j],logo,temp,i/VFPS)};
   const onP=p=>sq(btn,'⏳ '+Math.round(p*100)+'%');
-  let blob=null;
-  if(window.VideoEncoder&&typeof Mp4Muxer!=='undefined')try{blob=await encodeMP4(c,total,at,onP,2e6)}catch(e){console.warn(e)}
-  if(!blob)blob=await recordVideo(c,total,at,onP,2e6);
+  const blob=await recordVideo(c,total,at,onP,2e6,temp?VIDEO_MUSIC.temp:VIDEO_MUSIC.rain);
   const name='hududlar_'+(temp?'harorat':'yogin')+(/mp4/.test(blob.type)?'.mp4':'.webm'),dl=$(temp?'tdl':'dl');
   dl.hidden=false;dl.textContent='⬇️ Saqlash';dl.onclick=()=>saveBlobFile(blob,name);msg.textContent='Hududlar tahlili tayyor.';
  }catch(e){console.error(e);msg.textContent='Tahlil bajarilmadi: '+e.message}
