@@ -1439,6 +1439,39 @@ const PCOL=['#a9d4ff','#6fb1f5','#3d86e0','#2459b8','#f2c230','#e8622c'],T24=[DR
 const rcol=(v,temp,day)=>{if(temp)return tcol(v);const th=day==='tot'?T72:day?T24:T3;let i=-1;while(i<th.length-1&&v>=th[i+1])i++;return i<0?'#dfe6ee':(day?C24:PCOL)[i]};
 const note=(v,temp)=>temp?(v>=35?'Jazirama, quyoshdan saqlaning':v>=25?'Issiq havo':v>=12?'Iliq havo':v>=0?'Salqin, issiqroq kiyining':'Sovuq, yaxmalakdan ehtiyot bo‘ling'):(v>=50?'Juda kuchli yog‘in, ehtiyot bo‘ling':v>=15?'Kuchli yog‘in kutiladi':v>=3?'O‘rtacha yog‘in, soyabon oling':'Kuchsiz yog‘in kutiladi');
 const regTitle=n=>/viloyati|Respublikasi|shahri/.test(n)?n:n+' viloyati';
+// ---- harorat zonalari: bitta zonada eng yuqori va eng past harorat farqi ZSPAN° dan oshmaydi; yozuv: eng yuqori…eng past (masalan -8…-12°) ----
+const ZSPAN=5;
+const zr=(hi,lo)=>hi===lo?hi+'°':hi+'…'+lo+'°';
+function tzones(a){const s=a.filter(x=>!isNaN(x.v)).sort((p,q)=>q.v-p.v),o=[];
+ for(const x of s){const z=o[o.length-1];if(z&&z.hi-x.v<=ZSPAN){z.lo=x.v;z.names.push(x.n)}else o.push({hi:x.v,lo:x.v,names:[x.n]})}
+ o.forEach(z=>z.names.sort((p,q)=>p.localeCompare(q)));return o}
+function tempZones(A,V,now,day){
+ const R=a=>{const v=a.filter(x=>!isNaN(x));return v.length?zr(Math.max(...v),Math.min(...v)):'—'};
+ if(!day){const a=A.map(d=>({n:d.n,v:Math.round(now(d))}));return{blocks:[{z:tzones(a)}],txt:R(a.map(x=>x.v))}}
+ const hi=A.map(d=>({n:d.n,v:Math.round(V(d).v)})),lo=A.map(d=>({n:d.n,v:Math.round(V(d).lo)}));
+ return{blocks:[{t:'🌙 Tunda (eng past harorat)',z:tzones(lo)},{t:'☀️ Kunduzi (eng yuqori harorat)',z:tzones(hi)}],txt:'tunda '+R(lo.map(x=>x.v))+', kunduzi '+R(hi.map(x=>x.v))}}
+function zwrap(c,names,w,ml){const r=[[]];
+ for(const n of names){const l=r[r.length-1];if(l.length&&c.measureText(l.concat(n).join(', ')+',').width>w)r.push([n]);else l.push(n)}
+ if(r.length<=ml)return r.map((l,i)=>l.join(', ')+(i<r.length-1?',':''));
+ const k=r.slice(0,ml),last=k[ml-1];let h=names.length-k.reduce((s,l)=>s+l.length,0);
+ while(last.length>1&&c.measureText(last.join(', ')+' … +'+h).width>w){last.pop();h++}
+ return k.map((l,i)=>l.join(', ')+(i<ml-1?',':' … +'+h))}
+function drawZones(c,B,x,y,w,yMax){
+ const CW=240,TW=w-CW-18,avail=yMax-y;let L=null;
+ for(const[fs,ml]of[[26,3],[24,2],[22,2],[20,1],[18,1],[16,1]]){
+  c.font='600 '+fs+'px '+FONT;const lh=fs+7,ch=fs+20,b0=ch/2+fs*.36;
+  L={fs,lh,ch,b0,B:B.map(b=>({t:b.t,z:b.z.map(z=>{const ln=zwrap(c,z.names,TW,ml);return{z,ln,rh:Math.max(ch,b0+(ln.length-1)*lh+14)+8}})}))};
+  if(L.B.reduce((s,b)=>s+(b.t?40:0)+b.z.reduce((q,i)=>q+i.rh,0),0)<=avail)break}
+ let yy=y,cut=false;const cf=Math.min(30,L.fs+4);
+ for(const b of L.B){if(cut)break;
+  if(b.t){c.textAlign='left';c.font='800 24px '+FONT;c.fillStyle='#cfe3f7';c.fillText(b.t,x,yy+26,w);yy+=40}
+  for(const it of b.z){if(yy+it.rh>yMax+10){c.textAlign='left';c.fillStyle='#9db3ca';c.font='700 22px '+FONT;c.fillText('…',x,yy+22);cut=true;break}
+   const col=tcol((it.z.hi+it.z.lo)/2),m=/(\d+),(\d+),(\d+)/.exec(col),lum=m?.299*m[1]+.587*m[2]+.114*m[3]:255;
+   rrect(c,x,yy,CW,L.ch,L.ch/2);c.fillStyle=col;c.fill();
+   c.fillStyle=lum<140?'#fff':'#12263a';c.font='800 '+cf+'px '+FONT;c.textAlign='center';c.fillText(zr(it.z.hi,it.z.lo),x+CW/2,yy+L.ch/2+cf*.36,CW-16);
+   c.font='600 '+L.fs+'px '+FONT;c.fillStyle='#eaf2fb';c.textAlign='left';
+   it.ln.forEach((t,j)=>c.fillText(t,x+CW+18,yy+L.b0+j*L.lh,TW));
+   yy+=it.rh}}}
 // ---- animatsiyali robot (bot.png dizayni) ----
 function drawBot(c,x,y,sc,o,sec){
  const box=(a,b,w,h,r,f,st,lw)=>{rrect(c,a,b,w,h,r);c.fillStyle=f;c.fill();if(st){c.strokeStyle=st;c.lineWidth=lw||3;c.stroke()}};
@@ -1542,6 +1575,7 @@ function drawScene(c,S,logo,temp,sec){
  const at=d=>{if(day)return V(d).v;const s=V(d).s,a=s[i],b=s[Math.min(7,i+1)];return a+(b-a)*Math.min(1,fx)};
  const now=d=>day?V(d).v:V(d).s[i];
  const f=v=>temp?Math.round(v)+'°':fmtMm(v)+' mm';
+ const ZT=temp?tempZones(S.g.d.filter(d=>d.val),V,now,day):null;
  const ico=d=>temp||!(now(d)>=0.1)?'':(stepMode?V(d).sic[i]:tot?d.val.ic:V(d).ic)+' ';
  const BG=tot?'#2e1a3a':'#221a45',ACC=tot?'#ff9d5c':'#ffd23f';
  c.fillStyle=day?BG:'#0f2036';c.fillRect(0,0,VW,1920);if(day){c.strokeStyle=ACC;c.lineWidth=10;c.strokeRect(5,5,VW-10,1910)}c.textAlign='center';c.textBaseline='alphabetic';
@@ -1560,13 +1594,16 @@ function drawScene(c,S,logo,temp,sec){
  for(const d of S.g.d){c.beginPath();for(const r of d.rs){r.forEach((p,j)=>c[j?'lineTo':'moveTo'](X(p[0]),Y(p[1])));c.closePath()}
   c.fillStyle=d.val?rcol(at(d),temp,dk):'#667';c.fill();c.strokeStyle=temp||dry?'#fff':'#ffffffcc';c.lineWidth=1.5;c.stroke()}
  // yozuvlar: nom, yog‘in turi ikonkasi va shu vaqtdagi qiymat (ustma-ust tushmaydi)
- if(!dry){const ds=S.g.d.filter(d=>d.val&&(temp||now(d)>=(day?DRY:0.1))).sort((a,b)=>now(b)-now(a)),lab=d=>ico(d)+f(now(d));
-  c.font='700 22px '+FONT;const Q=placeLabels(ds.map(d=>({x:X(d.m[0]),y:Y(d.m[1]),w:Math.max(c.measureText(d.n).width*.9,temp?70:110)+6,h:44})));
+ if(!dry){const ds=S.g.d.filter(d=>d.val&&(temp||now(d)>=(day?DRY:0.1))).sort((a,b)=>now(b)-now(a)),lab=d=>temp&&day?zr(Math.round(V(d).v),Math.round(V(d).lo)):ico(d)+f(now(d));
+  c.font='700 22px '+FONT;const Q=placeLabels(ds.map(d=>({x:X(d.m[0]),y:Y(d.m[1]),w:Math.max(c.measureText(d.n).width*.9,temp&&!day?70:110)+6,h:44})));
   c.lineJoin='round';c.lineWidth=5;c.strokeStyle='rgba(8,20,40,.85)';c.fillStyle='#fff';
   ds.forEach((d,j)=>{if(!Q[j])return;const x=X(d.m[0])+Q[j][0],y=Y(d.m[1])+Q[j][1];
    for(const[t,font,dy]of[[d.n,'600 18px ',-4],[lab(d),'800 22px ',18]]){c.font=font+FONT;c.strokeText(t,x,y+dy);c.fillText(t,x,y+dy)}})}
  // ro‘yxat: yog‘inda faqat yog‘in kutilgan tumanlar (kamayish tartibida)
  if(dry){c.fillStyle='#fff';c.font='800 46px '+FONT;c.fillText('Yog‘ingarchilik kutilmaydi',540,1200,1000)}
+  else if(temp){c.textAlign='left';c.fillStyle=day?ACC:'#7cc0ff';c.font='800 28px '+FONT;
+   c.fillText(day?(tot?'3 kun ichida':'24 soat ichida')+' · zonalar (eng yuqori … eng past):':'Soat '+span+' · zonalar (eng yuqori … eng past):',40,1030,1000);
+   drawZones(c,ZT.blocks,40,1052,1000,1436)}
  else{c.textAlign='left';c.fillStyle=day?ACC:'#7cc0ff';c.font='800 28px '+FONT;
   c.fillText(day?(temp?(tot?'3 kun ichida':'24 soat ichida')+' (eng past … eng yuqori):':(tot?'3 kun ichida jami yog‘in:':'24 soat ichida jami yog‘in:')):(temp?'Soat '+span+' dagi harorat:':'Faqat soat '+span+' oralig‘idagi yog‘in:'),40,1030);
   const cols=L.length>16?3:2,per=Math.ceil(L.length/cols),lh=Math.min(46,350/per),fs=Math.min(26,Math.floor(lh*.75)),cw=1000/cols;
@@ -1585,7 +1622,7 @@ function drawScene(c,S,logo,temp,sec){
   wet,snow:wet&&tc<=1,storm:wet&&tc>10&&mm>=(tot?60:day?30:7),cold:tc<=0,scarf:tc<10,hot:tc>=27,happy:dry||(!wet&&tc>=10&&tc<27)},ls);
  let head,sub;
  if(dry){head=P.k==='dry'?regTitle(S.g.n)+'da 3 kun davomida yog‘ingarchilik kutilmaydi':dt+' kuni '+regTitle(S.g.n)+'da yog‘ingarchilik kutilmaydi';sub=P.k==='dry'?'Keyingi 3 kunda quruq ob-havo':'Bu kuni quruq ob-havo'}
- else if(temp){head=(tot?'3 kunda eng issiq: ':day?'Eng issiq: ':'Hozir eng issiq: ')+all.reduce((a,b)=>now(b)>now(a)?b:a).n+', '+Math.round(mx)+'°';sub=note(mx,true)}
+ else if(temp){head=day?(tot?'3 kun ichida':dt+' kuni')+' hudud bo‘yicha: '+ZT.txt:'Soat '+span+' · hudud bo‘yicha: '+ZT.txt;sub=note(mx,true)}
  else if(!day){const W=L.filter(d=>now(d)>=0.1);head=!W.length?'Soat '+span+' oralig‘ida yog‘in kutilmaydi':W.length===all.length?'Soat '+span+': barcha hududlarda yog‘in':'Soat '+span+' da yog‘in: '+W.map(d=>d.n).join(', ');
   sub=W.length?'3 soatda eng ko‘pi '+fmtMm(mx)+' mm':'Bu vaqtda quruq'}
  else{const n=L.length,pre=tot?'3 kun ichida':dt+' kuni';head=n===all.length?pre+' barcha hududlarda yog‘in kutiladi':pre+' yog‘in faqat shu joylarda: '+L.map(d=>d.n).join(', ');
