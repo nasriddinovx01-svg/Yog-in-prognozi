@@ -884,8 +884,10 @@ async function encodeMP4(c,total,at,onP,rate=6e6){
  await enc.flush();if(err)throw err;mux.finalize();enc.close();
  return new Blob([target.buffer],{type:'video/mp4'})}
 async function recordVideo(c,total,at,onP,rate=6e6,musicFile){
- const types=['video/mp4;codecs=avc1.64002A','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
- const mt=window.MediaRecorder&&types.find(t=>MediaRecorder.isTypeSupported(t));if(!mt)throw new Error('Brauzer video yozishni qo‘llamaydi');
+ // Musiqa bilan yozishda MediaRecorder uchun WebM konteyneridan foydalaniladi.
+ // MP4 MIME'ini MediaRecorder ayrim brauzerlarda noto‘g‘ri/nomuvofiq chiqarishi mumkin.
+ const types=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+ const mt=window.MediaRecorder&&types.find(t=>MediaRecorder.isTypeSupported(t));if(!mt)throw new Error('Brauzer WebM video yozishni qo‘llamaydi');
  const stream=c.canvas.captureStream(VFPS);let audioCtx=null,source=null;
  try{
   if(musicFile){
@@ -907,7 +909,7 @@ async function recordVideo(c,total,at,onP,rate=6e6,musicFile){
   await new Promise(res=>{let last=-1;(function tick(){const el=(performance.now()-t0)/1000*VFPS,i=Math.min(total-1,Math.floor(el));
    if(i!==last){at(i);last=i;onP(i/total)}if(el>=total)res();else setTimeout(tick,20)})()});
   await sleep(250);rec.stop();await done;
-  return new Blob(parts,{type:mt.split(';')[0]});
+  return new Blob(parts,{type:'video/webm'});
  }finally{
   if(source){try{source.stop()}catch(e){}}
   stream.getTracks().forEach(t=>t.stop());
@@ -929,8 +931,8 @@ async function exportVideo(){
   const blob=await recordVideo(c,total,at,onP,6e6,VIDEO_MUSIC.rain);
   const mp4=/mp4/.test(blob.type),d=new Date(),ymd=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate());
   vBlob=blob;vFile='meteo_map_uzbekistan_'+ymd+(mp4?'.mp4':'.webm');
-  $('dl').textContent='⬇️ Saqlash ('+(blob.size/1048576).toFixed(1)+' MB, '+(mp4?'MP4':'WebM')+')';$('dl').hidden=false;
-  msg.textContent=mp4?'Tayyor. Logo va "'+CH_NAME+'" nomi sarlavhada saqlangan.':'Brauzeringiz MP4 yozmadi — WebM tayyorlandi. Haqiqiy MP4 uchun Chrome/Edge (kompyuter yoki Android) dan foydalaning.';
+  $('dl').textContent='⬇️ Saqlash ('+(blob.size/1048576).toFixed(1)+' MB, '+'WebM'+')';$('dl').hidden=false;
+  msg.textContent='Tayyor. Video WebM formatida, musiqa bilan saqlandi. Logo va "'+CH_NAME+'" nomi sarlavhada saqlangan.';
  }catch(e){console.error(e);msg.textContent='Video tayyorlanmadi: '+(e&&e.message||e)}
  set('⬇️ Yuklab olish');vBusy=false;if(was)start()}
 async function saveBlobFile(blob,name){
@@ -1297,8 +1299,8 @@ async function exportVideoT(){
   const blob=await recordVideo(c,total,at,onP,6e6,VIDEO_MUSIC.temp);
   const mp4=/mp4/.test(blob.type),d=new Date(),ymd=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate());
   tvBlob=blob;tvFile='meteo_harorat_uzbekistan_'+ymd+(mp4?'.mp4':'.webm');
-  $('tdl').textContent='⬇️ Saqlash ('+(blob.size/1048576).toFixed(1)+' MB, '+(mp4?'MP4':'WebM')+')';$('tdl').hidden=false;
-  msg.textContent=mp4?'Tayyor. Logo va "'+CH_NAME+'" nomi sarlavhada saqlangan.':'Brauzeringiz MP4 yozmadi — WebM tayyorlandi. Haqiqiy MP4 uchun Chrome/Edge (kompyuter yoki Android) dan foydalaning.';
+  $('tdl').textContent='⬇️ Saqlash ('+(blob.size/1048576).toFixed(1)+' MB, '+'WebM'+')';$('tdl').hidden=false;
+  msg.textContent='Tayyor. Video WebM formatida, musiqa bilan saqlandi. Logo va "'+CH_NAME+'" nomi sarlavhada saqlangan.';
  }catch(e){console.error(e);msg.textContent='Video tayyorlanmadi: '+(e&&e.message||e)}
  set('⬇️ Yuklab olish');tvBusy=false;if(was)startT()}
 $('tdl').onclick=()=>{if(tvBlob)saveBlobFile(tvBlob,tvFile)};
