@@ -1053,6 +1053,11 @@ function fieldT(k,mode){
 // ---- tasvir ----
 const cvT=document.createElement('canvas');cvT.width=WC;cvT.height=HC;
 const cxT=cvT.getContext('2d'),IMGT=cxT.createImageData(WC,HC),FT=new Float32Array(WC*HC);
+// izoliniya yozuvi: shu joydagi eng past va eng yuqori harorat (min max), masalan "-13 -8" yoki "+5 +10"
+const fSg=v=>v>0?'+'+v:String(v);
+function zoneTxt(F,x,y){const R=55,st=5,y0=Math.max(0,Math.round(y-R)),y1=Math.min(HC-1,Math.round(y+R)),x0=Math.max(0,Math.round(x-R)),x1=Math.min(WC-1,Math.round(x+R));
+ let mn=1e9,mx=-1e9;for(let j=y0;j<=y1;j+=st)for(let i=x0;i<=x1;i+=st){const v=F[j*WC+i];if(v<mn)mn=v;if(v>mx)mx=v}
+ const a=Math.round(mn),b=Math.round(mx);return a===b?fSg(a):fSg(a)+' '+fSg(b)}
 function contoursT(F,lo,hi){
  const S=3,nx=Math.floor((WC-1)/S),ny=Math.floor((HC-1)/S),c=cxT;
  c.save();c.lineCap='round';c.lineJoin='round';
@@ -1071,8 +1076,8 @@ function contoursT(F,lo,hi){
     else if(P.length===4){c.moveTo(P[0][0],P[0][1]);c.lineTo(P[3][0],P[3][1]);c.moveTo(P[1][0],P[1][1]);c.lineTo(P[2][0],P[2][1])}
     if(lev%4===0&&P.length>=2&&P[0][0]>80&&P[0][0]<WC-80&&P[0][1]>50&&P[0][1]<HC-40)cand.push(P[0])}}
   c.stroke();
-  if(lev%4===0){c.font='800 19px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
-   for(const p of pickLabels(cand,3,260)){const t=lev+'°';
+  if(lev%4===0){c.font='800 18px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';
+   for(const p of pickLabels(cand,3,260)){const t=zoneTxt(F,p[0],p[1]);
     c.lineWidth=5;c.strokeStyle='rgba(255,255,255,.95)';c.strokeText(t,p[0],p[1]);c.fillStyle=lev===0?'#0d3b9e':'#1a1a24';c.fillText(t,p[0],p[1])}}}
  c.restore()}
 function paintT(f){
