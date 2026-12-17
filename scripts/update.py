@@ -6,6 +6,11 @@ LAT0, LON0, LAT1, LON1 = 36.99679506289477, 55.998613833203024, 45.5968919627561
 IDS = ["ecmwf_ifs025", "ecmwf_aifs025_single", "icon_global", "gfs_global"]
 PTS = [(round(LAT0+i*(LAT1-LAT0)/(R-1), 3), round(LON0+j*(LON1-LON0)/(C-1), 3)) for i in range(R) for j in range(C)]
 CHUNK = 100
+# OpenWeatherMap (bepul reja: 60 so'rov/daqiqa, 5 kunlik / 3 soatlik prognoz)
+OWM_KEY = os.environ.get("OWM_KEY", "").strip()
+OWM_ID = "openweather"
+OWM_STEP = 2       # har 2-tugun olinadi (630 so'rov, ~12 daqiqa), qolgani interpolyatsiya
+OWM_PAUSE = 1.1    # so'rovlar orasi, soniya
 
 def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; MeteoMap/1.0)"})
@@ -122,20 +127,168 @@ for a in range(0, len(PTS), CHUNK):
            + f"&timezone=Asia%2FTashkent&start_date={day:%Y-%m-%d}&end_date={day + timedelta(days=3):%Y-%m-%d}")
     try:
         res = get(url)
-    except urllib.error.URLError as e:
+    except OSError as e:
         dump("cache.json", cache)
-        print("To'xtadi:", e, "- keyingi ishga tushishda davom etadi")
-        raise SystemExit(0)
+        print("Open-Meteo to'xtadi:", e, "- qolgan zonalar OpenWeather bilan to'ldiriladi")
+        break
     cache["parts"][str(a)] = [point(x["hourly"], h0) for x in res]
     dump("cache.json", cache)
     print(a + len(part), "/", len(PTS), flush=True)
     time.sleep(20)
 
-pts = [p for a in range(0, len(PTS), CHUNK) for p in cache["parts"][str(a)]]
+def empty_point():
+    return {k: [[MISS]*NF for _ in IDS] for k in ("p", "r", "s", "t")}
+
+pts, partial = [], False
+for a in range(0, len(PTS), CHUNK):
+    if str(a) in cache["parts"]:
+        # nusxa olinadi: to'ldirilgan qiymatlar cache'ga yozilib qolmasin
+        pts += [{k: [list(row) for row in p[k]] for k in p} for p in cache["parts"][str(a)]]
+    else:
+        partial = True
+        pts += [empty_point() for _ in PTS[a:a+CHUNK]]
+
+def axis(n):
+    idx = list(range(0, n, OWM_STEP))
+    if idx[-1] != n - 1:
+        idx.append(n - 1)
+    return idx
+
+def owm_fetch():
+    """Siyrak to'r nuqtalarini yuklaydi. To'liq bo'lmasa None qaytaradi."""
+    if not OWM_KEY:
+        print("OWM_KEY yo'q - OpenWeather o'tkazib yuborildi")
+        return None
+    store = cache.setdefault("owm", {})
+    nodes = [i*C + j for i in axis(R) for j in axis(C)]
+    for n, i in enumerate(nodes, 1):
+        if str(i) in store:
+            continue
+        url = (f"https://api.openweathermap.org/data/2.5/forecast?lat={PTS[i][0]}&lon={PTS[i][1]}"
+               f"&units=metric&appid={OWM_KEY}")
+        for attempt in range(3):
+            time.sleep(OWM_PAUSE)
+            try:
+                res = get(url)
+                store[str(i)] = [[e["dt"], e["main"]["temp"], e.get("rain", {}).get("3h", 0),
+                                  e.get("snow", {}).get("3h", 0)] for e in res["list"]]
+                break
+            except (OSError, ValueError, KeyError) as e:
+                code = getattr(e, "code", None)
+                if code == 401 or attempt == 2:
+                    dump("cache.json", cache)
+                    print("OpenWeather xatosi:", code or type(e).__name__, "- bu safar qo'shilmaydi")
+                    return None
+                time.sleep(60 if code == 429 else 5)
+        if n % 50 == 0 or n == len(nodes):
+            dump("cache.json", cache)
+            print("OWM", n, "/", len(nodes), flush=True)
+    return store
+
+def owm_point(entries):
+    """3 soatlik OWM qatorini boshqa modellar oynalariga (NF x 3 soat) o'tkazadi."""
+    base_ts = day.replace(tzinfo=timezone(timedelta(hours=5))).timestamp() + h0*3600
+    out = {"p": [], "r": [], "s": [], "t": []}
+
+    def temp_at(ts):
+        if entries[0][0] - 10800 <= ts <= entries[0][0]:
+            return entries[0][1]
+        for a, b in zip(entries, entries[1:]):
+            if a[0] <= ts <= b[0]:
+                return a[1] + (b[1] - a[1]) * (ts - a[0]) / (b[0] - a[0])
+        return None
+
+    for k in range(NF):
+        start = base_ts + k*10800
+        end = start + 10800
+        rain = snow = covered = 0
+        for dt, _, r, sn in entries:  # har yozuv (dt-3h, dt] yig'indisi
+            w = max(0, min(end, dt) - max(start, dt - 10800)) / 10800
+            rain += r*w
+            snow += sn*w
+            covered += w
+        ok = covered > 0.999
+        t = [temp_at(start + h*3600) for h in range(3)]
+        out["r"].append(rain if ok else None)
+        out["s"].append(snow if ok else None)  # OWM qor: mm suv ekvivalenti
+        out["p"].append(rain + snow if ok else None)
+        out["t"].append(None if None in t else sum(t) / 3)
+    return out
+
+def owm_grid(store):
+    """Siyrak to'rdan to'liq R x C to'rga bilinear interpolyatsiya."""
+    nodes = {int(i): owm_point(v) for i, v in store.items()}
+
+    def around(x, idx):
+        for a, b in zip(idx, idx[1:]):
+            if a <= x <= b:
+                f = (x - a) / (b - a)
+                return [(a, 1 - f), (b, f)]
+
+    rows, cols = axis(R), axis(C)
+    grid = []
+    for i in range(R):
+        for j in range(C):
+            near = [(a*C + b, wa*wb) for a, wa in around(i, rows) for b, wb in around(j, cols) if wa*wb > 0]
+            point_out = {}
+            for key in ("p", "r", "s", "t"):
+                row = []
+                for k in range(NF):
+                    vals = [(nodes[n][key][k], w) for n, w in near]
+                    v = None if any(x is None for x, _ in vals) else sum(x*w for x, w in vals)
+                    row.append(enc(v, 80 if key == "t" else 0))
+                point_out[key] = row
+            grid.append(point_out)
+    return grid
+
+def fill_gaps(p, o):
+    """Bitta nuqtadagi bo'sh (MISS) qiymatlarni OWM bilan to'ldiradi, sonini qaytaradi."""
+    count = 0
+    for m in range(len(IDS)):
+        for k in range(NF):
+            if p["t"][m][k] == MISS and o["t"][k] != MISS:
+                p["t"][m][k] = o["t"][k]
+                count += 1
+            total = p["p"][m][k]
+            if total == MISS:
+                # yog'in yo'q: jami, yomg'ir va qor birga olinadi (o'zaro mos bo'lsin)
+                if o["p"][k] != MISS:
+                    for key in ("p", "r", "s"):
+                        p[key][m][k] = o[key][k]
+                    count += 1
+            elif p["s"][m][k] == MISS:
+                # jami bor, qor ulushi yo'q: model miqdori saqlanadi, nisbat OWM'dan
+                if o["p"][k] not in (MISS, 0):
+                    share = o["s"][k] / o["p"][k]
+                elif p["t"][m][k] != MISS:
+                    share = 1 if p["t"][m][k] <= 8050 else 0  # <= 0.5 C: qor
+                else:
+                    continue
+                p["s"][m][k] = round(total * min(1, share))
+                p["r"][m][k] = total - p["s"][m][k]
+                count += 1
+    return count
+
+ids = list(IDS)
+filled = 0
+owm = owm_fetch()
+if partial and not (owm and cache["parts"]):
+    dump("cache.json", cache)
+    print("Ma'lumot to'liq emas - eski fayllar qoldirildi, keyingi safar davom etadi")
+    raise SystemExit(0)
+if owm:
+    for p, extra in zip(pts, owm_grid(owm)):
+        filled += fill_gaps(p, extra)
+        for key in p:
+            p[key].append(extra[key])
+    ids.append(OWM_ID)
+    print("OpenWeather bilan to'ldirildi:", filled, "ta katak")
+
 def pack(key):
-    return [base64.b64encode(array.array("H", [v for p in pts for v in p[key][m]]).tobytes()).decode() for m in range(len(IDS))]
-base = {"R": R, "C": C, "NF": NF, "ids": IDS, "t0": cache["day"], "h0": h0, "saved": int(time.time()*1000), "slot": 0}
+    return [base64.b64encode(array.array("H", [v for p in pts for v in p[key][m]]).tobytes()).decode() for m in range(len(ids))]
+base = {"R": R, "C": C, "NF": NF, "ids": ids, "t0": cache["day"], "h0": h0, "saved": int(time.time()*1000), "slot": 0, "filled": filled, "partial": partial}
 dump("data.json", {**base, "d": pack("p"), "r": pack("r"), "s": pack("s")})
 dump("temp.json", {**base, "d": pack("t")})
-cache.update(done=True, parts={})
+if not partial:
+    cache.update(done=True, parts={}, owm={})
 dump("cache.json", cache)
