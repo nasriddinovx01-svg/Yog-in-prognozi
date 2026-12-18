@@ -1,5 +1,5 @@
 # Sayt reposiga (Yog-in-prognozi) .github/workflows/make-videos.yml sifatida qo'ying.
-# Ma'lumot (update.py) yangilangach musiqali videolarni tayyorlab, video repoga yuklaydi.
+# Ma'lumot (update.py) yangilangach musiqali videolarni tayyorlab, shu reponing "videos" branch'iga yuklaydi (token kerak emas).
 name: Videolarni tayyorlash
 
 on:
@@ -7,6 +7,9 @@ on:
     workflows: ["Update"]        # <-- update.py ni ishga tushiradigan workflow NOMI (name: qatori) bilan almashtiring
     types: [completed]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 concurrency:
   group: make-videos
@@ -17,8 +20,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      VIDEO_REPO: nasriddinovx01-svg/Yog-in-video   # <-- video repo nomi (egasi/nomi)
     steps:
       - uses: actions/checkout@v4
 
@@ -36,14 +37,15 @@ jobs:
       - name: "Videolarni tayyorlash (musiqa bilan; audiosiz bo'lsa xato beradi)"
         run: python make_videos.py
 
-      - name: "Video repoga yuklash (har safar bitta commit: tarix o'smaydi)"
+      - name: "videos branch'iga yuklash (har safar bitta commit, tarix o'smaydi)"
         env:
-          TOKEN: ${{ secrets.VIDEO_REPO_TOKEN }}   # video repoga yozish huquqi bor token (Contents: write)
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           cd out
-          git init -q -b main
+          git init -q -b videos
           git config user.name "meteo-bot"
           git config user.email "meteo-bot@users.noreply.github.com"
           git add -A
           git commit -qm "Videolar $(date -u +%F-%H%M)"
-          git push -f "https://x-access-token:${TOKEN}@github.com/${VIDEO_REPO}.git" main
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" videos
