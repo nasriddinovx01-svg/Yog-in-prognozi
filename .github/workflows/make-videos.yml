@@ -1,0 +1,49 @@
+# Sayt reposiga (Yog-in-prognozi) .github/workflows/make-videos.yml sifatida qo'ying.
+# Ma'lumot (update.py) yangilangach musiqali videolarni tayyorlab, video repoga yuklaydi.
+name: Videolarni tayyorlash
+
+on:
+  workflow_run:
+    workflows: ["Update"]        # <-- update.py ni ishga tushiradigan workflow NOMI (name: qatori) bilan almashtiring
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: make-videos
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VIDEO_REPO: nasriddinovx01-svg/Yog-in-video   # <-- video repo nomi (egasi/nomi)
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Kerakli dasturlar (ffmpeg audio uchun, Chrome video uchun)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          pip install playwright
+          python -m playwright install chrome
+
+      - name: Videolarni tayyorlash (musiqa bilan; audiosiz bo'lsa xato beradi)
+        run: python make_videos.py
+
+      - name: Video repoga yuklash (har safar bitta commit: tarix o'smaydi)
+        env:
+          TOKEN: ${{ secrets.VIDEO_REPO_TOKEN }}   # video repoga yozish huquqi bor token (Contents: write)
+        run: |
+          cd out
+          git init -q -b main
+          git config user.name "meteo-bot"
+          git config user.email "meteo-bot@users.noreply.github.com"
+          git add -A
+          git commit -qm "Videolar $(date -u +%F-%H%M)"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${VIDEO_REPO}.git" main
