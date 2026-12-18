@@ -290,7 +290,7 @@ body{padding-bottom:84px}
 // Yog‘in: yogin.mp3 | Harorat: harorat.mp3
 const VIDEO_MUSIC={rain:'yogin.mp3',temp:'harorat.mp3'};
 // Tayyor videolar (musiqali) video repoda saqlanadi: make_videos.py tayyorlaydi. Yangi bo‘lsa, “Yuklab olish” darhol shuni beradi.
-const READY_BASE='https://raw.githubusercontent.com/nasriddinovx01-svg/Yog-in-video/main/';
+const READY_BASE='https://raw.githubusercontent.com/nasriddinovx01-svg/Yog-in-prognozi/videos/';
 async function readyVideo(kind,saved){
  if(window.__NO_READY||!saved)return null;
  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),90000);
