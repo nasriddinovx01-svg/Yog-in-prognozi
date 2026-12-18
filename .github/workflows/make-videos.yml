@@ -26,17 +26,17 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Kerakli dasturlar (ffmpeg audio uchun, Chrome video uchun)
+      - name: "Kerakli dasturlar (ffmpeg audio uchun, Chrome video uchun)"
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           pip install playwright
           python -m playwright install chrome
 
-      - name: Videolarni tayyorlash (musiqa bilan; audiosiz bo'lsa xato beradi)
+      - name: "Videolarni tayyorlash (musiqa bilan; audiosiz bo'lsa xato beradi)"
         run: python make_videos.py
 
-      - name: Video repoga yuklash (har safar bitta commit: tarix o'smaydi)
+      - name: "Video repoga yuklash (har safar bitta commit: tarix o'smaydi)"
         env:
           TOKEN: ${{ secrets.VIDEO_REPO_TOKEN }}   # video repoga yozish huquqi bor token (Contents: write)
         run: |
