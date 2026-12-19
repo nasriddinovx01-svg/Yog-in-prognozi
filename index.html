@@ -290,15 +290,25 @@ body{padding-bottom:84px}
 // Yog‘in: yogin.mp3 | Harorat: harorat.mp3
 const VIDEO_MUSIC={rain:'yogin.mp3',temp:'harorat.mp3'};
 // Tayyor videolar (musiqali) video repoda saqlanadi: make_videos.py tayyorlaydi. Yangi bo‘lsa, “Yuklab olish” darhol shuni beradi.
+// make_videos.py video repoga yuklagan video ma’lumotdan shuncha soatgacha eski bo‘lsa ham ishlatiladi (0 = faqat aynan mos).
+const READY_MAX_LAG_H=6;
 const READY_BASE='https://raw.githubusercontent.com/nasriddinovx01-svg/Yog-in-prognozi/videos/';
-async function readyVideo(kind,saved){
+async function readyVideo(kind,saved,onP){
  if(window.__NO_READY||!saved)return null;
- const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),90000);
+ const ctl=new AbortController();let to=setTimeout(()=>ctl.abort(),10000);
  try{
   const m=await(await fetch(READY_BASE+'meta.json?v='+Math.floor(Date.now()/6e4),{cache:'no-cache',signal:ctl.signal})).json();
-  const k=m&&m[kind];if(!k||!k.audio||k.saved!==saved)return null;
+  const k=m&&m[kind];if(!k||!k.audio||!k.file||!k.size)return null;
+  const lag=saved-k.saved;if(lag!==0&&!(lag>0&&lag<=READY_MAX_LAG_H*36e5))return null; // video ma’lumotdan yangi yoki juda eski
+  clearTimeout(to);to=setTimeout(()=>ctl.abort(),20000);
   const r=await fetch(READY_BASE+k.file+'?v='+k.saved,{signal:ctl.signal});if(!r.ok)return null;
-  const b=await r.blob();return b.size===k.size?new Blob([b],{type:'video/mp4'}):null;
+  let b;
+  if(r.body&&r.body.getReader&&onP){
+   const rd=r.body.getReader(),parts=[];let got=0;
+   for(;;){const x=await rd.read();if(x.done)break;parts.push(x.value);got+=x.value.length;clearTimeout(to);to=setTimeout(()=>ctl.abort(),20000);onP(Math.min(1,got/(k.size||got)))}
+   b=new Blob(parts,{type:'video/mp4'});
+  }else b=await r.blob();
+  if(b.size!==k.size)return null;const nb=new Blob([b],{type:'video/mp4'});nb.lagH=lag?Math.max(1,Math.round(lag/36e5)):0;return nb;
  }catch(e){console.warn('Tayyor video olinmadi, brauzerda yoziladi:',e);return null}
  finally{clearTimeout(to)}
 }
@@ -335,6 +345,9 @@ const SC_P=mkLUT(STOPS_P,20,10),SC_S=mkLUT(STOPS_S,20,10),SC_A=mkLUT(STOPS_A,100
 const $=id=>document.getElementById(id);
 function sq(b,t){const m=/^(\S+)\s*(.*)$/.exec(t)||[0,t,''];let c=m[2];if(m[1]==='⏳')c=(t.match(/\d+%/)||['…'])[0];b.innerHTML='<b>'+m[1]+'</b><span>'+c+'</span>'}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const yieldUI=(()=>{const ch=new MessageChannel(),q=[];ch.port1.onmessage=()=>{const f=q.shift();f&&f()};return()=>new Promise(r=>{q.push(r);ch.port2.postMessage(0)})})();
+const tick=ms=>document.hidden?yieldUI():sleep(ms||0);
+const withTimeout=(p,ms,m)=>{let t;return Promise.race([p,new Promise((_,j)=>{t=setTimeout(()=>j(new Error(m)),ms)})]).finally(()=>clearTimeout(t))};
 const p2=n=>String(n).padStart(2,'0');
 // OSM’dan kirill yoki ruscha qaytgan joy nomlarini o‘zbek lotiniga yaqin transliteratsiya qilish.
 // yozuvlar bir-birini yopmasligi uchun: bo‘sh joy topilmasa null
@@ -906,19 +919,19 @@ async function encodeMP4(c,total,at,onP,rate=6e6,musicFile){
   for(let i=0;i<total;i++){
    if(err)throw err;if(audioErr)throw audioErr;at(i);
    const f=new VideoFrame(c.canvas,{timestamp:Math.round(i*1e6/VFPS),duration:Math.round(1e6/VFPS)});enc.encode(f,{keyFrame:i%(VFPS*2)===0});f.close();
-   while(enc.encodeQueueSize>6)await sleep(4);
-   if(i%6===0){onP(i/total);await sleep(0)}
+   {const t0=Date.now();while(enc.encodeQueueSize>6){if(err)throw err;if(Date.now()-t0>60000)throw new Error('Video kodlovchi javob bermadi. Sahifani yangilab, qayta urinib ko‘ring.');await tick(4)}}
+   if(i%2===0){if(i%6===0)onP(i/total);await tick(0)}
   }
-  await enc.flush();if(err)throw err;enc.close();
+  await withTimeout(enc.flush(),180000,'Video kodlash tugamadi (flush). Qayta urinib ko‘ring.');if(err)throw err;enc.close();
   if(aenc&&audioBuffer){
    const sr=audioBuffer.sampleRate,frames=Math.ceil(total/VFPS*sr),chunkSize=1024,left=audioBuffer.getChannelData(0),right=audioBuffer.numberOfChannels>1?audioBuffer.getChannelData(1):left;
    for(let offset=0;offset<frames;offset+=chunkSize){
     if(audioErr)throw audioErr;const n=Math.min(chunkSize,frames-offset),planar=new Float32Array(n*2);
     for(let j=0;j<n;j++){const ix=(offset+j)%audioBuffer.length;planar[j]=left[ix];planar[n+j]=right[ix]}
     const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(offset*1e6/sr),data:planar});
-    aenc.encode(ad);ad.close();while(aenc.encodeQueueSize>8)await sleep(4);
+    aenc.encode(ad);ad.close();if((offset/chunkSize)%16===0)await tick(0);{const t1=Date.now();while(aenc.encodeQueueSize>8){if(audioErr)throw audioErr;if(Date.now()-t1>60000)throw new Error('Audio kodlovchi javob bermadi.');await tick(4)}}
    }
-   await aenc.flush();if(audioErr)throw audioErr;aenc.close();aenc=null;
+   await withTimeout(aenc.flush(),300000,'Audio kodlash tugamadi.');if(audioErr)throw audioErr;aenc.close();aenc=null;
   }
   mux.finalize();return new Blob([target.buffer],{type:'video/mp4'});
  }finally{if(aenc){try{aenc.close()}catch(e){}}if(audioCtx)await audioCtx.close().catch(()=>{});}
@@ -932,10 +945,10 @@ async function exportVideo(){
  const btn=$('vid'),msg=$('vmsg'),set=t=>sq(btn,t);$('dl').hidden=true;$('dl').onclick=saveVideo;vBlob=null;
  try{
   set('⏳ Tayyor video tekshirilmoqda…');
-  const rb=await readyVideo('yogin',D.saved);
+  const rb=await readyVideo('yogin',D.saved,p=>set('⏳ Video yuklanmoqda… '+Math.round(p*100)+'%'));
   if(rb){const d=new Date(),ymd=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate());vBlob=rb;vFile='meteo_map_uzbekistan_'+ymd+'.mp4';
    $('dl').textContent='⬇️ Saqlash ('+(rb.size/1048576).toFixed(1)+' MB, MP4)';$('dl').hidden=false;
-   msg.textContent='Tayyor video yuklandi (musiqa bilan).';set('⬇️ Yuklab olish');vBusy=false;if(was)start();return}
+   msg.textContent='Tayyor video yuklandi (musiqa bilan).'+(rb.lagH?' Video '+rb.lagH+' soat oldingi yangilanishdan; yangisi tayyorlanmoqda.':'');set('⬇️ Yuklab olish');vBusy=false;if(was)start();return}
   set('⏳ Kadrlar tayyorlanmoqda…');
   const imgs=[];for(let k=0;k<NF;k++){imgs[k]=await loadImg(getFrame(k));await sleep(0)}
   set('⏳ Xarita va logo tayyorlanmoqda…');
@@ -986,7 +999,7 @@ async function exportRobotPNG(kind){
 }
 function openAnalysisMenu(buttonId,menuId,kind){
  const b=$(buttonId),m=$(menuId);b.onclick=e=>{e.stopPropagation();document.querySelectorAll('.amenu').forEach(x=>x.classList.remove('open'));m.classList.toggle('open');const r=b.getBoundingClientRect();m.style.left=Math.max(8,Math.min(innerWidth-210,r.left))+'px';m.style.top=Math.max(8,Math.min(innerHeight-110,r.bottom+6))+'px'};
- const dlb=()=>$(kind==='temp'?'tdl':'dl'),runSave=async f=>{m.classList.remove('open');const d=dlb();d.hidden=true;try{await f()}catch(e){console.error(e)}if(!d.hidden)d.click()};
+ const dlb=()=>$(kind==='temp'?'tdl':'dl'),runSave=async f=>{m.classList.remove('open');const d=dlb();d.hidden=true;try{await f()}catch(e){console.error(e)}if(!d.hidden&&!/Android|iPhone|iPad/i.test(navigator.userAgent))d.click()};
  m.querySelector('[data-action="general"]').onclick=()=>runSave(()=>kind==='temp'?window.exportTempVideo():exportVideo());
  m.querySelector('[data-action="robot"]').onclick=()=>runSave(()=>regionVideo(kind));
 }
@@ -1303,10 +1316,10 @@ async function exportVideoT(){
  const btn=$('tvid'),msg=$('tvmsg'),set=x=>sq(btn,x);$('tdl').hidden=true;$('tdl').onclick=()=>saveBlobFile(tvBlob,tvFile);tvBlob=null;msg.textContent='';
  try{
   set('⏳ Tayyor video tekshirilmoqda…');
-  const rb=await readyVideo('harorat',T.saved);
+  const rb=await readyVideo('harorat',T.saved,p=>set('⏳ Video yuklanmoqda… '+Math.round(p*100)+'%'));
   if(rb){const d=new Date(),ymd=d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate());tvBlob=rb;tvFile='meteo_harorat_uzbekistan_'+ymd+'.mp4';
    $('tdl').textContent='⬇️ Saqlash ('+(rb.size/1048576).toFixed(1)+' MB, MP4)';$('tdl').hidden=false;
-   msg.textContent='Tayyor video yuklandi (musiqa bilan).';set('⬇️ Yuklab olish');tvBusy=false;if(was)startT();return}
+   msg.textContent='Tayyor video yuklandi (musiqa bilan).'+(rb.lagH?' Video '+rb.lagH+' soat oldingi yangilanishdan; yangisi tayyorlanmoqda.':'');set('⬇️ Yuklab olish');tvBusy=false;if(was)startT();return}
   set('⏳ Kadrlar tayyorlanmoqda…');
   const imgs=[];for(let k=0;k<NF;k++){imgs[k]=await loadImg(frameT(k));await sleep(0)}
   set('⏳ Xarita va logo tayyorlanmoqda…');
