@@ -10,7 +10,7 @@ import array, base64, functools, http.server, json, os, shutil, statistics, subp
 
 ROOT = os.environ.get("SITE_DIR", ".")
 OUT = os.environ.get("OUT_DIR", "out")
-MM, AREA, FRAMES = 1.0, 0.03, 16  # >=1 mm/3 soat, hududning 3% i, dastlabki 48 soat (yog'in bor/yo'q belgisi)
+MM, AREA, FRAMES = 0.5, 0.01, 24  # >=0.5 mm/3 soat, hududning 1% i, dastlabki 72 soat (yog'in bor/yo'q belgisi)
 
 # Serverdagi Chrome (Linux) AAC kodlay olmaydi. Sayt AudioEncoder(mp4a) ni so'raganda PCM ni yig'ib,
 # ffmpeg ga beramiz va tayyor AAC kadrlarini saytga qaytaramiz. Video kodlash o'zgarmaydi.
@@ -125,7 +125,7 @@ def has_rain(d, regions):
                   for f in regions["features"])]
     models = [array.array("H", base64.b64decode(s)) for s in d["d"]]
     best = 0
-    for k in range(FRAMES):
+    for k in range(min(FRAMES, NF)):
         wet = 0
         for p in pts:
             v = [m[p * NF + k] for m in models if m[p * NF + k] != 65535]
